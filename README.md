@@ -46,7 +46,7 @@ Pre-built rolling releases are published on the [GitHub Releases](https://github
 - **Linux**: AppImage (`x86_64`), `.deb`, `.rpm`, compiled `.tar.gz` (`x86_64` & `arm64`), and Arch `PKGBUILD`
 - **Windows**: Interactive `.msi` installer and Inno Setup `.exe` installer
 - **macOS**: Universal `.dmg` (`arm64` + `x86_64`)
-- **BSD**: FreeBSD compiled `.tar.gz` and packaging notes in [packaging/bsd/PORTS_NOTES.md](packaging/bsd/PORTS_NOTES.md)
+- **BSD**: Build from source using [packaging/bsd/PORTS_NOTES.md](packaging/bsd/PORTS_NOTES.md)
 
 ---
 
