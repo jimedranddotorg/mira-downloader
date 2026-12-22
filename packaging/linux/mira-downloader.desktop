@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Mira Downloader
+Comment=Desktop video/audio downloader powered by yt-dlp
+Exec=mira-downloader
+Icon=mira-downloader
+Terminal=false
+Categories=Network;AudioVideo;

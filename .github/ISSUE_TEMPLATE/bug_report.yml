@@ -1,0 +1,50 @@
+name: Bug Report
+description: Report a bug or crash in Mira Downloader
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Mira Downloader Version
+      description: Found in About → System & Paths (format yymmdd-6commit)
+      placeholder: 261221-abcdef
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Linux (AppImage / deb / rpm / Arch / tarball)
+        - Windows (MSI / Inno Setup)
+        - macOS (DMG)
+        - FreeBSD
+        - OpenBSD
+        - NetBSD
+    validations:
+      required: true
+  - type: input
+    id: ytdlp
+    attributes:
+      label: yt-dlp / FFmpeg version
+      placeholder: "yt-dlp 2026.12.06 / ffmpeg 9.1"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: What did you do right before the issue happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error Output / Logs
+      description: Paste relevant lines from Live Output or Help/About log file.
+      render: text

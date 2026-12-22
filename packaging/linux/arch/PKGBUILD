@@ -1,0 +1,26 @@
+# Maintainer: Mira Downloader Contributors
+pkgname=mira-downloader
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Desktop video/audio downloader powered by yt-dlp (C++20 / Qt6)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/jimedranddotorg/mira-downloader"
+license=('GPL-2.0-or-later')
+depends=('qt6-base' 'qt6-declarative' 'yt-dlp')
+optdepends=('ffmpeg: audio conversion and video merging'
+            'aria2: multi-connection downloads')
+makedepends=('cmake' 'ninja' 'qt6-tools')
+source=("${pkgname}-${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cmake -B build -S "${pkgname}-${pkgver}" -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DMIRA_BUILD_TESTS=OFF
+  cmake --build build
+}
+
+package() {
+  DESTDIR="${pkgdir}" cmake --install build
+}

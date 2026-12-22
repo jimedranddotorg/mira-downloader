@@ -1,0 +1,47 @@
+name: Debug CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux-debug-asan:
+    name: Linux Debug (ASan + UBSan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt6 and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-tools-dev libgl1-mesa-dev
+
+      - name: Configure Debug with ASan/UBSan
+        run: |
+          cmake -B build/debug-san -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
+            -DMIRA_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build/debug-san 2>&1 | tee build-debug.log
+
+      - name: Run unit tests (verbose)
+        env:
+          ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build/debug-san --output-on-failure --verbose 2>&1 | tee ctest-debug.log
+
+      - name: Upload debug logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-logs-linux
+          path: |
+            build-debug.log
+            ctest-debug.log
+            build/debug-san/Testing/Temporary/*

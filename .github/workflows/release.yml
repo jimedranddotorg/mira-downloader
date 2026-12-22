@@ -1,0 +1,254 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    name: Compute Rolling Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: ver
+        run: |
+          VER=$(git log -1 --format=%cd-%h --date=format:%y%m%d --abbrev=6)
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
+          echo "Rolling version: ${VER}"
+
+  linux-x64:
+    name: Linux x86_64 (deb, rpm, AppImage, tar.gz, PKGBUILD)
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt6 and packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-tools-dev \
+            libgl1-mesa-dev rpm dpkg-dev file patchelf fuse libfuse2t64 wget
+
+      - name: Configure & Build
+        run: |
+          cmake -B build/rel -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DMIRA_BUILD_TESTS=ON
+          cmake --build build/rel
+          QT_QPA_PLATFORM=offscreen ctest --test-dir build/rel --output-on-failure
+
+      - name: Stage install & CPack (TGZ/DEB/RPM)
+        run: |
+          mkdir -p artifacts
+          cpack --config build/rel/CPackConfig.cmake -B artifacts
+          cp packaging/linux/arch/PKGBUILD artifacts/PKGBUILD
+          # Rename tarball to explicitly clarify compiled app + libs only
+          for f in artifacts/*.tar.gz; do
+            [ -f "$f" ] && mv "$f" "artifacts/mira-downloader-${{ needs.version.outputs.version }}-linux-x86_64.tar.gz"
+          done
+
+      - name: Build AppImage (Qt6 libs only, no yt-dlp/ffmpeg)
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          DESTDIR="$(pwd)/AppDir" cmake --install build/rel
+          mkdir -p AppDir/usr/share/applications
+          cp packaging/linux/mira-downloader.desktop AppDir/usr/share/applications/
+          wget -q -O linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage || true
+          wget -q -O linuxdeploy-plugin-qt https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage || true
+          if [ -s linuxdeploy ] && [ -s linuxdeploy-plugin-qt ]; then
+            chmod +x linuxdeploy linuxdeploy-plugin-qt
+            QMAKE=$(command -v qmake6 || command -v qmake) ./linuxdeploy \
+              --appdir AppDir \
+              --desktop-file AppDir/usr/share/applications/mira-downloader.desktop \
+              --plugin qt \
+              --output appimage || echo "AppImage skipped"
+            mv *.AppImage "artifacts/mira-downloader-${{ needs.version.outputs.version }}-x86_64.AppImage" 2>/dev/null || true
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-x64
+          path: artifacts/*
+
+  linux-arm64:
+    name: Linux arm64 (tar.gz, deb)
+    needs: version
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt6 and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-tools-dev libgl1-mesa-dev
+      - name: Configure, Build & Package
+        run: |
+          cmake -B build/rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DMIRA_BUILD_TESTS=ON
+          cmake --build build/rel
+          QT_QPA_PLATFORM=offscreen ctest --test-dir build/rel --output-on-failure
+          mkdir -p artifacts
+          cpack -G "TGZ;DEB" --config build/rel/CPackConfig.cmake -B artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-arm64
+          path: artifacts/*
+
+  bsd-freebsd:
+    name: FreeBSD (build + tar.gz)
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build on FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: |
+            pkg install -y cmake ninja qt6-base qt6-declarative qt6-tools
+          run: |
+            cmake -B build/rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DMIRA_BUILD_TESTS=OFF
+            cmake --build build/rel
+            mkdir -p artifacts
+            cpack -G TGZ --config build/rel/CPackConfig.cmake -B artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-freebsd
+          path: artifacts/*
+
+  bsd-openbsd:
+    name: OpenBSD (build check)
+    needs: version
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build check on OpenBSD VM
+        uses: vmactions/openbsd-vm@v1
+        with:
+          prepare: |
+            pkg_add -I cmake ninja qt6-qtbase qt6-qtdeclarative qt6-qttools
+          run: |
+            cmake -B build/rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DMIRA_BUILD_TESTS=OFF
+            cmake --build build/rel
+
+  bsd-netbsd:
+    name: NetBSD (build check)
+    needs: version
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build check on NetBSD VM
+        uses: vmactions/netbsd-vm@v1
+        with:
+          prepare: |
+            pkgin -y install cmake ninja-build qt6-qtbase qt6-qtdeclarative
+          run: |
+            cmake -B build/rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DMIRA_BUILD_TESTS=OFF
+            cmake --build build/rel
+
+  macos-universal:
+    name: macOS Universal DMG (arm64 + x86_64)
+    needs: version
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          modules: 'qtdeclarative'
+      - name: Configure & Build Universal
+        run: |
+          cmake -B build/rel -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DMIRA_BUILD_TESTS=OFF
+          cmake --build build/rel
+      - name: Bundle Qt6 runtime & create DMG (no yt-dlp/ffmpeg)
+        run: |
+          mkdir -p artifacts
+          macdeployqt build/rel/src/ui/mira-downloader.app \
+            -qmldir=src/ui/qml -dmg -always-overwrite || true
+          if [ -f build/rel/src/ui/mira-downloader.dmg ]; then
+            mv build/rel/src/ui/mira-downloader.dmg "artifacts/mira-downloader-${{ needs.version.outputs.version }}-macos-universal.dmg"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: artifacts/*
+
+  windows-x64:
+    name: Windows x64 (Inno Setup .exe + Interactive .msi)
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          modules: 'qtdeclarative'
+      - name: Configure & Build
+        shell: pwsh
+        run: |
+          cmake -B build/rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DMIRA_BUILD_TESTS=ON
+          cmake --build build/rel
+          ctest --test-dir build/rel --output-on-failure
+      - name: Deploy Qt6 runtime (no yt-dlp/ffmpeg)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build/windows-dist | Out-Null
+          Copy-Item build/rel/src/ui/mira-downloader.exe build/windows-dist/
+          windeployqt --qmldir src/ui/qml --release build/windows-dist/mira-downloader.exe
+      - name: Build Inno Setup installer (.exe)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
+            "/DMyAppVersion=${{ needs.version.outputs.version }}" `
+            "/DDistDir=..\..\build\windows-dist" `
+            /O"artifacts" `
+            packaging\windows\mira-downloader.iss
+      - name: Build Interactive MSI installer (.msi)
+        shell: pwsh
+        run: |
+          cpack -G WIX --config build/rel/CPackConfig.cmake -B artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: artifacts/*
+
+  publish:
+    name: Publish GitHub Release
+    needs: [version, linux-x64, linux-arm64, bsd-freebsd, macos-universal, windows-x64]
+    if: always() && (needs.linux-x64.result == 'success' || needs.windows-x64.result == 'success' || needs.macos-universal.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: all-artifacts
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd all-artifacts
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          name: "Mira Downloader ${{ needs.version.outputs.version }}"
+          generate_release_notes: true
+          make_latest: true
+          files: all-artifacts/*
