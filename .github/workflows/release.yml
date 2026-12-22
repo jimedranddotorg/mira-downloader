@@ -153,7 +153,7 @@ jobs:
         uses: vmactions/netbsd-vm@v1
         with:
           prepare: |
-            pkg_add cmake ninja-build qt6-qtbase qt6-qtdeclarative || /usr/pkg/bin/pkgin -y install cmake ninja-build qt6-qtbase qt6-qtdeclarative
+            /usr/sbin/pkg_add cmake ninja-build qt6-qtbase qt6-qtdeclarative || true
           run: |
             cmake -B build/rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DMIRA_BUILD_TESTS=OFF
             cmake --build build/rel
@@ -161,7 +161,7 @@ jobs:
   macos-universal:
     name: macOS Universal DMG (arm64 + x86_64)
     needs: version
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: jurplel/install-qt-action@v4
@@ -193,6 +193,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
       - uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.*'
@@ -201,6 +202,7 @@ jobs:
         run: |
           cmake -B build/rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DMIRA_BUILD_TESTS=ON
           cmake --build build/rel
+          $env:QT_QPA_PLATFORM = "offscreen"
           ctest --test-dir build/rel --output-on-failure
       - name: Deploy Qt6 runtime (no yt-dlp/ffmpeg)
         shell: pwsh
