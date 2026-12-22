@@ -62,19 +62,16 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
           DESTDIR="$(pwd)/AppDir" cmake --install build/rel
-          mkdir -p AppDir/usr/share/applications
-          cp packaging/linux/mira-downloader.desktop AppDir/usr/share/applications/
-          wget -q -O linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage || true
-          wget -q -O linuxdeploy-plugin-qt https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage || true
-          if [ -s linuxdeploy ] && [ -s linuxdeploy-plugin-qt ]; then
-            chmod +x linuxdeploy linuxdeploy-plugin-qt
-            QMAKE=$(command -v qmake6 || command -v qmake) ./linuxdeploy \
-              --appdir AppDir \
-              --desktop-file AppDir/usr/share/applications/mira-downloader.desktop \
-              --plugin qt \
-              --output appimage || echo "AppImage skipped"
-            mv *.AppImage "artifacts/mira-downloader-${{ needs.version.outputs.version }}-x86_64.AppImage" 2>/dev/null || true
-          fi
+          wget -q -O linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget -q -O linuxdeploy-plugin-qt https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy linuxdeploy-plugin-qt
+          QMAKE=$(command -v qmake6 || command -v qmake) ./linuxdeploy \
+            --appdir AppDir \
+            --desktop-file packaging/linux/mira-downloader.desktop \
+            --icon-file packaging/linux/mira-downloader.svg \
+            --plugin qt \
+            --output appimage
+          mv *.AppImage "artifacts/mira-downloader-${{ needs.version.outputs.version }}-x86_64.AppImage"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -84,7 +81,7 @@ jobs:
             !artifacts/_CPack_Packages
 
   linux-arm64:
-    name: Linux arm64 (tar.gz, deb)
+    name: Linux arm64 (tar.gz, deb, AppImage)
     needs: version
     runs-on: ubuntu-24.04-arm
     steps:
@@ -92,7 +89,8 @@ jobs:
       - name: Install Qt6 and build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-tools-dev libgl1-mesa-dev
+          sudo apt-get install -y cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-tools-dev \
+            libgl1-mesa-dev file patchelf fuse libfuse2t64 wget
       - name: Configure, Build & Package
         run: |
           cmake -B build/rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DMIRA_BUILD_TESTS=ON
@@ -101,6 +99,21 @@ jobs:
           mkdir -p artifacts
           cpack -G "TGZ;DEB" --config build/rel/CPackConfig.cmake -B artifacts
           rm -rf artifacts/_CPack_Packages
+      - name: Build AppImage arm64 (Qt6 libs only, no yt-dlp/ffmpeg)
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          DESTDIR="$(pwd)/AppDir" cmake --install build/rel
+          wget -q -O linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-aarch64.AppImage
+          wget -q -O linuxdeploy-plugin-qt https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-aarch64.AppImage
+          chmod +x linuxdeploy linuxdeploy-plugin-qt
+          QMAKE=$(command -v qmake6 || command -v qmake) ./linuxdeploy \
+            --appdir AppDir \
+            --desktop-file packaging/linux/mira-downloader.desktop \
+            --icon-file packaging/linux/mira-downloader.svg \
+            --plugin qt \
+            --output appimage
+          mv *.AppImage "artifacts/mira-downloader-${{ needs.version.outputs.version }}-aarch64.AppImage"
       - uses: actions/upload-artifact@v4
         with:
           name: release-linux-arm64
@@ -143,10 +156,11 @@ jobs:
             "/DDistDir=..\..\build\windows-dist" `
             /O"artifacts" `
             packaging\windows\mira-downloader.iss
-      - name: Build Interactive MSI installer (.msi)
+      - name: Build Interactive MSI installer (.msi, includes Qt6 runtime)
         shell: pwsh
         run: |
-          cpack -G WIX --config build/rel/CPackConfig.cmake -B artifacts
+          $distDir = (Resolve-Path build/windows-dist).Path
+          cpack -G WIX --config build/rel/CPackConfig.cmake -B artifacts -D "CPACK_INSTALLED_DIRECTORIES=${distDir};bin"
           Remove-Item -Recurse -Force artifacts/_CPack_Packages -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         with:
