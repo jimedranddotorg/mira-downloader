@@ -14,8 +14,8 @@ if(MIRA_BUILD_TESTS)
     list(APPEND _mira_qt_components Test)
 endif()
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS ${_mira_qt_components})
-find_package(Qt6 6.5 QUIET COMPONENTS LinguistTools)
+find_package(Qt6 6.4 REQUIRED COMPONENTS ${_mira_qt_components})
+find_package(Qt6 6.4 QUIET COMPONENTS LinguistTools)
 
 if(MIRA_HTTP_BACKEND STREQUAL "curl")
     find_package(CURL REQUIRED)

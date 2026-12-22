@@ -153,7 +153,7 @@ jobs:
         uses: vmactions/netbsd-vm@v1
         with:
           prepare: |
-            pkgin -y install cmake ninja-build qt6-qtbase qt6-qtdeclarative
+            pkg_add cmake ninja-build qt6-qtbase qt6-qtdeclarative || /usr/pkg/bin/pkgin -y install cmake ninja-build qt6-qtbase qt6-qtdeclarative
           run: |
             cmake -B build/rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DMIRA_BUILD_TESTS=OFF
             cmake --build build/rel
@@ -161,13 +161,12 @@ jobs:
   macos-universal:
     name: macOS Universal DMG (arm64 + x86_64)
     needs: version
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.*'
-          modules: 'qtdeclarative'
       - name: Configure & Build Universal
         run: |
           cmake -B build/rel -G Ninja \
@@ -197,7 +196,6 @@ jobs:
       - uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.*'
-          modules: 'qtdeclarative'
       - name: Configure & Build
         shell: pwsh
         run: |

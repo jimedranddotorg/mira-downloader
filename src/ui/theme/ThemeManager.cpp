@@ -104,7 +104,11 @@ QString ThemeManager::modeToString(ThemeMode mode) {
 bool ThemeManager::isDarkActive(ThemeMode mode) {
     if (mode == ThemeMode::Dark) return true;
     if (mode == ThemeMode::Light) return false;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     return QApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+#else
+    return QApplication::palette().color(QPalette::Window).lightness() < 128;
+#endif
 }
 
 void ThemeManager::apply(QApplication& app, ThemeMode mode, const QColor& accent) {
